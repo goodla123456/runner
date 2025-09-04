@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>點陣跑跑賽 — 清楚選角版</title>
+<style>
+  :root {
+    --bg:#0f1226; --panel:#171a35; --accent:#ffd54f; --accent2:#7ae0ff; --good:#78e08f; --bad:#ff6b6b;
+  }
+  * { box-sizing: border-box; }
+  html, body { height:100%; }
+  body {
+    margin:0;
+    background: linear-gradient(#0b0e21, #0f1226);
+    color:#f0f3ff;
+    font-family: ui-monospace, Menlo, Monaco, Consolas, "Courier New", monospace;
+    display:grid; grid-template-rows:auto 1fr auto;
+  }
+  header { padding:16px; display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+  .title { font-weight:800; font-size:clamp(20px,3.5vw,28px); text-shadow:0 2px 0 #000; }
+  .container { display:grid; grid-template-columns:1fr; gap:12px; padding:12px; }
+  @media (min-width: 900px) { .container { grid-template-columns: 1fr 360px; } }
+  .panel { background:#141740; border:1px solid #2a2e57; border-radius:12px; box-shadow:0 10px 30px rgba(0,0,0,.35); }
+  #gamePanel { padding:12px; }
+  #canvasWrap { position:relative; }
+  canvas { width:100%; height:auto; image-rendering: pixelated; border-radius:8px; background:#10194a; border:1px solid #2a2e57; }
+  .finishFlag { position:absolute; top:6px; bottom:6px; right:12px; width:10px; background: repeating-linear-gradient(to bottom,#fff 0 10px,#000 10px 20px); outline:1px solid #2a2e57; }
+
+  .sidebar { padding:12px; display:flex; flex-direction:column; gap:12px; }
+  .steps { background:#0f1333; border:1px solid #2a2e57; border-radius:10px; padding:10px; line-height:1.7; }
+  .steps b { color: var(--accent2); }
+  .money { display:flex; justify-content:space-between; align-items:center; background:#0f1333; padding:10px 12px; border:1px solid #2a2e57; border-radius:10px; }
+  .money .value { font-weight:800; color:var(--accent2); text-shadow:0 0 10px rgba(122,224,255,.4); }
+
+  .choicesWrap { background:#0f1333; border:1px solid #2a2e57; border-radius:10px; padding:10px; }
+  .choicesTitle { font-weight:800; margin-bottom:8px; display:flex; align-items:center; gap:8px; }
+  .row { display:grid; grid-template-columns: 1fr 1fr; gap:10px; }
+  .runnerCard {
+    position:relative; padding:12px; border-radius:12px; background:#141b4a;
+    border:3px solid transparent; cursor:pointer; display:grid; grid-template-columns:auto 1fr auto; gap:10px; align-items:center;
+  }
+  .runnerCard:hover { background:#192059; }
+  .runnerCard.selected {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 4px rgba(255,213,79,.15), 0 10px 20px rgba(0,0,0,.35);
+  }
+  .mini { width:40px; height:40px; image-rendering: pixelated; border-radius:8px; border:1px solid #2a2e57; background:#0e1230; display:grid; place-items:center; overflow:hidden; }
+  .name { font-weight:900; font-size:16px; }
+  .badge { font-size:11px; padding:2px 6px; border-radius:6px; border:1px solid #2a2e57; opacity:.85; }
+  .radio { width:18px; height:18px; border-radius:50%; border:2px solid #9bb0ff; display:inline-grid; place-items:center; }
+  .radio::after { content:""; width:10px; height:10px; border-radius:50%; background:transparent; }
+  .runnerCard.selected .radio { border-color:#ffec99; }
+  .runnerCard.selected .radio::after { background:#ffec99; }
+
+  .field { background:#0f1333; border:1px solid #2a2e57; border-radius:10px; padding:10px; }
+  .field label { display:block; font-size:12px; opacity:.8; margin-bottom:6px; }
+  .field input { width:100%; padding:10px 12px; border-radius:10px; border:1px solid #2a2e57; background:#0b0f2c; color:#e8ecff; font-weight:800; }
+
+  .buttons { display:flex; gap:10px; flex-wrap:wrap; }
+  button { appearance:none; border:0; border-radius:12px; background:linear-gradient(#ffd54f,#b08a2e); color:#111; font-weight:900; padding:12px 16px; cursor:pointer; letter-spacing:.5px; box-shadow:0 6px 0 #705d1d, 0 12px 18px rgba(0,0,0,.35); }
+  button.secondary { background:linear-gradient(#7ae0ff,#4390a4); box-shadow:0 6px 0 #2b5d68, 0 12px 18px rgba(0,0,0,.35); }
+  button:disabled { filter: grayscale(.7) brightness(.8); cursor:not-allowed; }
+
+  .log { background:#0f1333; border:1px solid #2a2e57; border-radius:10px; padding:10px; min-height:44px; font-size:13px; line-height:1.6; }
+
+  footer { padding:10px 16px 16px; color:#9aa3ff; opacity:.75; font-size:12px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="title">🎮 點陣跑跑賽（清楚選角版）</div>
+</header>
+<div class="container">
+  <section class="panel" id="gamePanel">
+    <div id="canvasWrap">
+      <canvas id="game" width="960" height="480" aria-label="賽道"></canvas>
+      <div class="finishFlag" aria-hidden="true"></div>
+    </div>
+  </section>
+  <aside class="panel sidebar">
+    <div class="steps">
+      <b>步驟</b><br/>
+      1️⃣ 選擇一位選手（點選下方「有粗黃框」的卡片）<br/>
+      2️⃣ 輸入下注金額<br/>
+      3️⃣ 按「開始比賽」
+    </div>
+    <div class="money"><div>💰 金幣</div><div class="value"><span id="coins">—</span></div></div>
+
+    <div class="choicesWrap">
+      <div class="choicesTitle">👤 選手</div>
+      <div class="row" id="runnerChoices"></div>
+    </div>
+
+    <div class="field">
+      <label for="betAmount">下注金額（1–100）</label>
+      <input id="betAmount" type="number" min="1" max="100" step="1" value="10" />
+    </div>
+    <div class="buttons">
+      <button id="startBtn">開始比賽</button>
+      <button class="secondary" id="resetBtn">重置賽道</button>
+    </div>
+    <div class="log" id="log" aria-live="polite">準備就緒！</div>
+  </aside>
+</div>
+<footer>贏得 <b>3 倍</b> 下注金額，輸了扣掉下注金額。金幣存在瀏覽器（localStorage）。</footer>
+
+<script>
+const COIN_KEY = "pixelRunnerCoins_v3";
+const NAMES = ["Joseph","41","豆","Lisa"];
+const SPRITES = {
+  "Joseph": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAAAgCAYAAACinX6EAAAA30lEQVR4nO2XIRLDIBBFodODRFKLqqiLqeQQdT1PXA6BrKmrqMIW2ZukKhGYsAT6Z7L7HAyz//NnmWyUEnijcw8aYyZq8Rhjdn2U/pFS8PMYss+erndKaZj+odTMXpAA0AbQFAWgu17prl/da0VNffYdQPoKzEzfZ9ZeK2rqs+8ACQBtAA37AFZn5cvtTZ7BU17jufifoLU++w6QANAG0EgAaANoJAC0ATQSANoAGtKERpnKtkx//9QvMumcW4x477W1dlmHEKpfPCXVS/1QarF/AhIA2gAaCQBtAA37AH4rZTvN/9nZlAAAAABJRU5ErkJggg==",
+  "41": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAAAgCAYAAACinX6EAAAA4UlEQVR4nO2XsQ3DIBBFIcoULohnoErlxguwQtoM5DYrsECaVKmYwabIGk4VFzTmCORLuXsdCN3/fB3yWSmBNzr3oDFmpRaPMWbXR+kfKQWXxy377Gm4UErD9A+lZv4FCQBtAE1RALofle7H3b1W1NRn3wGkr8CHdb5n7bWipj77DpAA0AbQsA9gd1Z+TU/yDJ7SXc/F/wSt9dl3gASANoBGAkAbQCMBoA2gkQDQBtCQJjTKVPbN9PdL/SKTzrnNiPdeW2u3dQih+sVTUr3UD6UW+ycgAaANoJEA0AbQsA/gDeoFO80JMRs/AAAAAElFTkSuQmCC",
+  "豆": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAAAgCAYAAACinX6EAAAA4klEQVR4nO2XIRKDMBBFk04PgOgBEAh0NFWYyjjOiIvEVIGOrqjoASp6A6qKiCGbJv0z3X0umcz+nz+bYVFK4I2OPdi1p5VafLk9o+uj9I+UgvM0Rp89XwZKaZj+IdXMvyABoA2gSQpA173Sdb+7V4qc+uw7gPQV+LA+rlF7pcipz74DJAC0ATTsA9idlV/3jjyDh1TNkvxPUFqffQdIAGgDaCQAtAE0EgDaABoJAG0ADWlCo0xl30x/v9RPMmmt3Yw457QxZlt777NfPCTUC/1QarF/AhIA2gAaCQBtAA37AN63ZTvN4qrl7QAAAABJRU5ErkJggg==",
+  "Lisa": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAAAgCAYAAACinX6EAAAA20lEQVR4nO2XsQ3DIBBFIcocyCVpWcFNSvbIPNmDMk1WoDVlxCJOFRc05jDkS757HQjd/3wd8lkpgTe69qC1dqUWTylV10fpXykFl9ez+uzt/qCUhulfWs2cBQkAbQBNUwB6mpWe5t29UfTUZ98BpK/Aj/XzrtobRU999h0gAaANoGEfwO6sbIwhz+AlOefmf4LR+uw7QAJAG0AjAaANoJEA0AbQSABoA2hIExplKjsy/f1Tv8mk934zEkLQzrltHWPsfvGSUq/0Q6nF/glIAGgDaCQAtAE07AP4Aj8WO83KmyQFAAAAAElFTkSuQmCC"
+};
+
+// 畫布設定
+const W=960, H=480, START_X=80, FINISH_X=W-64, LANES=4;
+const TRACK_TOP=48, TRACK_BOTTOM=H-48;
+const LANE_H = Math.floor((TRACK_BOTTOM-TRACK_TOP)/LANES);
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+ctx.imageSmoothingEnabled=false;
+
+// UI 元件
+const $coins=document.getElementById("coins");
+const $choices=document.getElementById("runnerChoices");
+const $betAmount=document.getElementById("betAmount");
+const $start=document.getElementById("startBtn");
+const $reset=document.getElementById("resetBtn");
+const $log=document.getElementById("log");
+
+let coins = loadCoins();
+let selectedName = NAMES[0];
+let runners=[], racing=false, frameTick=0, animId=null;
+let images = {};
+
+// 載入 sprites
+function loadImages() {
+  return Promise.all(NAMES.map(n => new Promise(res=>{
+    const img=new Image();
+    img.onload=()=>res([n,img]);
+    img.src=SPRITES[n];
+  }))).then(arr=>{ arr.forEach(([n,i])=>images[n]=i); });
+}
+
+// 金幣
+function loadCoins() {
+  let c=Number(localStorage.getItem(COIN_KEY));
+  if(!Number.isFinite(c) || c<=0) c=100;
+  return c;
+}
+function saveCoins() { localStorage.setItem(COIN_KEY, String(coins)); $coins.textContent=coins; }
+$coins.textContent=coins;
+
+// UI：選手卡（有明顯黃框 radio 與粗邊）
+function buildChoices(){
+  $choices.innerHTML="";
+  NAMES.forEach(n=>{
+    const card=document.createElement("div");
+    card.className="runnerCard";
+    card.dataset.name=n;
+    card.setAttribute("role","radio");
+    card.setAttribute("aria-checked", n===selectedName ? "true" : "false");
+    card.innerHTML=`
+      <div class="radio"></div>
+      <div class="mini"><img alt="${n} sprite" src="${SPRITES[n]}" width="32" height="32"></div>
+      <div>
+        <div class="name">${n}</div>
+        <div class="badge">點我選擇</div>
+      </div>`;
+    card.addEventListener("click",()=>{
+      selectedName=n;
+      document.querySelectorAll(".runnerCard").forEach(el=>{ 
+        const on = el.dataset.name===n; 
+        el.classList.toggle("selected", on); 
+        el.setAttribute("aria-checked", on ? "true":"false");
+      });
+    });
+    $choices.appendChild(card);
+  });
+  document.querySelector(`.runnerCard[data-name="${selectedName}"]`)?.classList.add("selected");
+}
+
+// Runner
+class Runner {
+  constructor(name,lane){
+    this.name=name; this.lane=lane; this.color="#fff";
+    this.reset();
+  }
+  reset(){
+    this.x=START_X; this.y=laneCenterY(this.lane); this.v=0; this.done=false;
+    this.frame=0; this.energy=1.0;
+    this.base=2.0+Math.random()*0.6;
+    this.max=this.base+2.0+Math.random()*0.6;
+  }
+  step(dt){
+    if(this.done)return;
+    const accel=(Math.random()*0.35)*this.energy;
+    this.v=Math.min(this.max*this.energy, Math.max(this.base*0.6, this.v+accel));
+    if(Math.random()<0.012) this.v*=0.5;
+    this.x+=this.v*dt;
+    this.energy=Math.max(0.7, this.energy-0.0006*this.v);
+    if((frameTick%6)===0) this.frame=(this.frame+1)%2;
+    if(this.x>=FINISH_X-8){ this.x=FINISH_X-8; this.done=true; }
+  }
+  draw(ctx){
+    const img=images[this.name];
+    if(img) ctx.drawImage(img, this.frame*32, 0, 32, 32, Math.round(this.x), Math.round(this.y-16), 32, 32);
+  }
+}
+function laneCenterY(i){
+  const top=TRACK_TOP + i*LANE_H;
+  return Math.floor(top + LANE_H/2);
+}
+
+// 繪製
+function drawTrack(){
+  // 背景
+  ctx.fillStyle="#0c1030"; ctx.fillRect(0,0,W,H);
+  // 草
+  ctx.fillStyle="#0a1a0a"; ctx.fillRect(0,0,W,TRACK_TOP-8); ctx.fillRect(0,TRACK_BOTTOM+8,W,H-(TRACK_BOTTOM+8));
+  // 跑道
+  ctx.fillStyle="#121a44"; ctx.fillRect(0,TRACK_TOP,W,TRACK_BOTTOM-TRACK_TOP);
+  // 跑道線
+  ctx.strokeStyle="#2a2e57"; ctx.lineWidth=2;
+  for(let i=0;i<=LANES;i++){ const y=TRACK_TOP+i*LANE_H; ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(W,y); ctx.stroke(); }
+  // 起跑線
+  ctx.strokeStyle="#ffffffaa"; ctx.lineWidth=3; ctx.beginPath(); ctx.moveTo(START_X-6, TRACK_TOP+4); ctx.lineTo(START_X-6, TRACK_BOTTOM-4); ctx.stroke();
+  // 終點旗條紋
+  const flagX=FINISH_X+2;
+  for(let y=TRACK_TOP+4, i=0; y<TRACK_BOTTOM-4; y+=10, i++){ ctx.strokeStyle = i%2===0?"#fff":"#000"; ctx.beginPath(); ctx.moveTo(flagX, y); ctx.lineTo(flagX, y+10); ctx.stroke(); }
+  // 左側固定名字（手機也清楚）
+  ctx.font="bold 14px monospace"; ctx.textBaseline="middle";
+  NAMES.forEach((n, i)=>{ ctx.fillStyle="#ffffff"; ctx.strokeStyle="#000"; ctx.lineWidth=3;
+    const y=laneCenterY(i);
+    ctx.strokeText(n, 8, y-20);
+    ctx.fillText(n, 8, y-20);
+  });
+}
+function drawScene(){
+  drawTrack();
+  runners.forEach(r=>r.draw(ctx));
+}
+
+// 流程
+function setupRace(){
+  runners = NAMES.map((n,i)=>new Runner(n,i));
+  frameTick=0; drawScene();
+}
+function raceLoop(tsPrev){
+  let last=tsPrev;
+  function step(ts){
+    animId=requestAnimationFrame(step);
+    const dt=Math.min(1.6,(ts-last)/16.67); last=ts; frameTick++;
+    drawTrack();
+    let winner=null;
+    for(const r of runners){ r.step(dt); if(r.done && !winner) winner=r; r.draw(ctx); }
+    if(winner){ cancelAnimationFrame(animId); racing=false; handleFinish(winner); }
+  }
+  animId=requestAnimationFrame(step);
+}
+
+function log(html){ $log.innerHTML=html; }
+
+function handleFinish(winner){
+  const bet = clamp(parseInt($betAmount.value,10)||0,1,100);
+  const picked = selectedName;
+  let delta=0;
+  if (picked===winner.name) { delta=bet*3; coins+=delta; saveCoins(); log(`🏁 冠軍是 <b>${winner.name}</b>！你押中，<span style="color:var(--good)">+${delta}</span>！`); }
+  else { delta=-bet; coins=Math.max(0, coins+delta); saveCoins(); log(`🏁 冠軍是 <b>${winner.name}</b>！你押 <b>${picked}</b>，<span style="color:var(--bad)">${delta}</span>。`); }
+  $start.disabled=false; $reset.disabled=false;
+  if (coins===0) { setTimeout(()=>{ coins=50; saveCoins(); log($log.innerHTML + `<div class="muted">（贈送 50 金幣復活）</div>`); },600); }
+}
+
+function clamp(v,a,b){ return Math.max(a, Math.min(b, v)); }
+
+// 事件
+$start.addEventListener("click", ()=>{
+  if(racing) return;
+  const bet = clamp(parseInt($betAmount.value,10)||0,1,100);
+  if (bet>coins) { log(`<span style='color:var(--bad)'>金幣不足！</span> 目前 <b>${coins}</b>。`); return; }
+  racing=true; $start.disabled=true; $reset.disabled=true;
+  log(`🚦 開始！你押 <b>${selectedName}</b> <b>${bet}</b> 金幣。`);
+  setupRace(); raceLoop(performance.now());
+});
+$reset.addEventListener("click", ()=>{ if(racing) return; setupRace(); log("已重置賽道。"); });
+
+// 初始
+loadImages().then(()=>{ buildChoices(); setupRace(); saveCoins(); });
+</script>
+</body>
+</html>
